@@ -1,4 +1,4 @@
-import { DadosInvalidosErro, NaoEncontradoErro } from "./dominio.ts";
+import { DadosInvalidosErro, NaoEncontradoErro, PagamentoErro } from "./dominio.ts";
 import type { Evento } from "./dominio.ts";
 import type { Pagamento } from "./pagamento.ts";
 import { calcularTotal, montarIngressos } from "./preco.ts";
@@ -41,7 +41,13 @@ export class Bilheteria {
     const total = calcularTotal(ingressos);
 
     // 4. Cobra e espera a resposta da operadora.
-    await this.#pagar(total);
+    try {
+      await this.#pagar(total);
+    } catch {
+      // A cobrança falhou: as poltronas voltam para a venda.
+      evento.liberar(poltronas);
+      throw new PagamentoErro("O pagamento não foi aprovado.");
+    }
 
     // 5. Devolve o comprovante com um número novo.
     this.#ultimoReservaId += 1;
