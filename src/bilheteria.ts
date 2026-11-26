@@ -5,6 +5,16 @@ import { calcularTotal, montarIngressos } from "./preco.ts";
 import { direitoAMeia } from "./regras.ts";
 import type { Comprovante, ConfigBilheteria, EventoInfo, Pedido } from "./tipos.ts";
 
+// Disputa a cobrança contra um relógio: vale quem terminar primeiro.
+function comTempoLimite<T>(promessa: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limite = new Promise<never>((_, rejeitar) => {
+    timer = setTimeout(() => rejeitar(new Error("tempo esgotado")), ms);
+  });
+  // O finally desliga o relógio quando a cobrança termina antes.
+  return Promise.race([promessa, limite]).finally(() => clearTimeout(timer));
+}
+
 export class Bilheteria {
   #eventos: Evento[];
   #pagar: Pagamento;
@@ -42,7 +52,7 @@ export class Bilheteria {
 
     // 4. Cobra e espera a resposta da operadora.
     try {
-      await this.#pagar(total);
+      await comTempoLimite(this.#pagar(total), this.#limitePagamentoMs);
     } catch {
       // A cobrança falhou: as poltronas voltam para a venda.
       evento.liberar(poltronas);
