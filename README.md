@@ -1,97 +1,110 @@
 # Bilheteria concorrente
 
-**Link do vídeo:** (preencher depois da gravação)
+**Vídeo:** [Assistir à apresentação](https://drive.google.com/file/d/1q03JtDuhdxT-RtZ6xdTfPSrQ1Detx7eu/view)
 
-Projeto final de Paradigmas de Linguagens de Programação. Enunciado completo no Blackboard.
+Projeto final de Paradigmas de Linguagens de Programação: uma API de venda de ingressos com cálculo funcional de preços, eventos orientados a objetos e processamento concorrente de reservas.
 
-Os arquivos de `src/` que vocês escrevem já existem, vazios; o `tipos.ts` e o `servidor.ts` vêm prontos. O que vai em cada um está no passo
-indicado do enunciado:
+## Organização
 
-| Arquivo | Passo do enunciado |
+| Arquivo | Responsabilidade |
 | :--- | :--- |
-| `src/tipos.ts` (pronto) | 1: os tipos |
-| `src/regras.ts` | 2: meia-entrada |
-| `src/preco.ts` | 3: preço (funcional) |
-| `src/dominio.ts` | 4: evento e erros (orientado a objetos) |
-| `src/bilheteria.ts` | 5: a venda, onde a concorrência aparece |
-| `src/servidor.ts` (pronto) e `src/main.ts` | 6: ligar o servidor |
+| `src/tipos.ts` | Interfaces e tipos do projeto |
+| `src/regras.ts` | Regra de meia-entrada |
+| `src/preco.ts` | Montagem dos ingressos e cálculo dos preços |
+| `src/dominio.ts` | Eventos, poltronas e erros de negócio |
+| `src/bilheteria.ts` | Venda, pagamento, tempo limite e comprovantes |
+| `src/servidor.ts` | Rotas HTTP e tratamento dos erros |
+| `src/main.ts` | Configuração dos eventos e inicialização |
+| `src/pagamento.ts` | Operadora de pagamento simulada |
+| `src/bench.ts` | Benchmark de pedidos simultâneos |
+| `testes/` | Testes de correção |
 
-Não alterem `src/pagamento.ts`, `src/servidor.ts`, `src/bench.ts` nem `testes/`: a correção usa os originais.
+Os tipos, o servidor, a operadora simulada, o benchmark, os testes e as configurações foram fornecidos no modelo do professor.
 
-Para começar, sigam o `GUIA.md`. Depois dele, os comandos são:
+## Execução
 
-```bash
-npm install
-npm test          # correção automática: mostra os pontos
-npm start         # serviço em http://localhost:3000
-npm run bench     # com o serviço no ar: 200 pedidos simultâneos no evento 1, dois por poltrona
-```
-
-Exemplo de pedido:
+Requer Node.js 22 ou superior.
 
 ```bash
-curl -X POST localhost:3000/reservas -H 'Content-Type: application/json' \
-  -d '{"eventoId":1,"ingressos":[{"nome":"Ana","idade":20,"estudante":true,"pcd":false,"poltrona":7}]}'
+npm ci
+npm test
+npm run typecheck
+npm start
 ```
 
----
+Com o servidor em execução, `GET http://localhost:3000/eventos` lista os eventos e `POST http://localhost:3000/reservas` realiza uma compra.
 
-## Preencham (avaliado no vídeo)
+Exemplo de reserva no PowerShell, em outro terminal:
 
-### Integrantes
+```powershell
+$pedido = @{
+    eventoId = 1
+    ingressos = @(@{
+        nome = "Ana"
+        idade = 20
+        estudante = $true
+        pcd = $false
+        poltrona = 7
+    })
+} | ConvertTo-Json -Depth 4
+
+Invoke-RestMethod -Uri "http://localhost:3000/reservas" `
+    -Method Post `
+    -ContentType "application/json" `
+    -Body $pedido
+```
+
+## Integrantes
 
 | Nome | Usuário do GitHub | Parte principal |
 | :--- | :--- | :--- |
 | Jefferson Coutinho | Jeff-Cunha | Meia-entrada, preço (funcional), evento e erros (OO) |
 | Lucas Bezerra Ribeiro Coutinho | LucasCoutinho07 | Venda concorrente (bilheteria), servidor (`main.ts`) e bench |
 
-### Decisões
+## Decisões
 
-1. **Concorrência.** Como vocês garantem que duas pessoas não ficam com a mesma poltrona? Onde estava o
-   `await` perigoso?
+### 1. Concorrência
 
-   O `reservar` da bilheteria marca as poltronas com `evento.reservar(poltronas)` antes de cobrar. Conferir
-   e marcar acontecem sem nenhum `await` no meio, então outro pedido não entra entre as duas coisas. O
-   `await` perigoso é o do pagamento: se as poltronas fossem marcadas depois dele, vários pedidos veriam a
-   mesma poltrona livre e seriam cobrados. Se o pagamento falha ou passa do tempo limite, as poltronas são
-   liberadas.
-2. **OO.** O que o `Evento` esconde e por quê? Por que o `reservar` é tudo ou nada? Por que os erros são uma hierarquia de classes?
+O `reservar` da bilheteria marca as poltronas com `evento.reservar(poltronas)` antes de cobrar. A conferência e a marcação acontecem sem nenhum `await` no meio. Quando outro pedido é atendido durante a espera, as poltronas já estão marcadas.
 
-   O `Evento` esconde a lista `#poltronasVendidas`: de fora dá para ler `disponivel`, e só os métodos
-   `reservar` e `liberar` alteram a lista, sempre conferindo as regras. O `reservar` é tudo ou nada para que
-   um pedido de várias pessoas não fique com apenas parte das poltronas. Todos os erros de negócio herdam de
-   `ErroDeNegocio` e guardam o próprio `status`, então o servidor trata todos com um único `instanceof`.
-3. **Funcional.** O que ganhamos com `preco.ts` puro? Como vocês testariam ele sem subir o servidor?
+O `await` perigoso é o do pagamento: se as poltronas fossem marcadas depois dele, vários pedidos poderiam encontrar a mesma poltrona livre e iniciar cobranças. Se o pagamento falha ou ultrapassa o tempo limite, as poltronas são liberadas.
 
-   As funções de `preco.ts` não alteram a entrada nem dependem de estado externo: a mesma entrada dá sempre a
-   mesma saída. Isso facilita entender e testar. Basta importar a função e comparar o resultado; por exemplo,
-   `calcularTotal` com ingressos de 50 e 100 deve devolver 165.
-4. **Se fosse em outro paradigma.** Escolham uma das partes e expliquem como ficaria em outro
-   paradigma, e se ficaria melhor ou pior.
+### 2. Orientação a objetos
 
-   O cálculo do total, em estilo imperativo, usaria uma variável acumuladora com `let` e um laço `for` para
-   somar cada ingresso, aplicando a taxa no final. Funcionaria, mas ficaria pior neste projeto: há mais estado
-   mudando para acompanhar, enquanto o `reduce` expressa a soma sem reatribuir variáveis.
-5. **Concorrente × paralelo.** O Node roda o JavaScript numa linha só: os pedidos de vocês são
-   concorrentes, não paralelos. O que mudaria se a venda rodasse em vários núcleos ao mesmo tempo?
+O `Evento` esconde a lista `#poltronasVendidas`. De fora, é possível consultar `disponivel`, mas apenas os métodos `reservar` e `liberar` alteram a lista, conferindo as regras.
 
-   Dois pedidos poderiam conferir a mesma poltrona no mesmo instante e os dois marcá-la. Além disso, processos
-   separados não compartilham a memória do `Evento`. Seria preciso um controle comum entre eles, como um banco
-   de dados com transação e restrição de unicidade por evento e poltrona.
+O `reservar` é tudo ou nada para que um pedido de várias pessoas não fique com apenas parte das poltronas. Todas são validadas antes da alteração do estado. Os erros de negócio herdam de `ErroDeNegocio` e guardam o próprio `status`, permitindo ao servidor reconhecer toda a hierarquia com um único `instanceof`.
 
-### Resultados do bench
+### 3. Programação funcional
+
+As funções de `preco.ts` preservam as entradas e não consultam estado externo. Com uma regra de elegibilidade pura, as mesmas entradas produzem as mesmas saídas. Isso facilita compreender e testar os cálculos.
+
+É possível importar as funções e comparar seus resultados sem iniciar o servidor. Por exemplo, `calcularTotal` com ingressos de 50 e 100 deve devolver 165. Os testes também usam listas congeladas para verificar que as entradas não são alteradas.
+
+### 4. Alternativa em outro paradigma
+
+O cálculo do total, em estilo imperativo, usaria uma variável acumuladora com `let` e um laço `for`, aplicando a taxa no final. O resultado poderia ser o mesmo, mas seria necessário acompanhar as mudanças dessa variável. Neste projeto, `reduce` expressa a soma sem reatribuir um acumulador e atende à proposta funcional do enunciado.
+
+### 5. Concorrência e paralelismo
+
+Neste projeto, o JavaScript atende os pedidos em uma única thread, intercalando o andamento durante as esperas assíncronas. A conferência e a marcação das poltronas não possuem um `await` entre elas.
+
+Com vários processos atendendo vendas em paralelo, cada um poderia manter sua própria lista de poltronas. Seria necessário um controle compartilhado, como um banco de dados com transação e restrição de unicidade por evento e poltrona, para impedir vendas conflitantes.
+
+## Resultados do benchmark
+
+Com o servidor no ar, o comando abaixo envia 200 pedidos simultâneos ao evento 1, dois por poltrona:
+
+```bash
+npm run bench
+```
 
 | Cenário | Pedidos | Tempo (ms) | Vendidos | Poltrona ocupada | Falha de pagamento |
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | Padrão (`main.ts`) | 200 | 111 | 87 | 100 | 13 |
 
-O bench ocupa as poltronas do evento 1: para rodar de novo, parem o `npm start` (Ctrl+C) e subam outra
-vez.
+Nessa execução, houve 100 recusas por poltrona ocupada. Dos outros 100 pedidos, 87 foram vendidos e 13 falharam no pagamento. A operadora simulada tem probabilidade de falha de 10%, portanto os números variam a cada execução.
 
-O que os números mostram:
+Sobraram 13 poltronas livres, correspondentes às cobranças recusadas. O tempo de 111 ms, com 80 ms de latência por cobrança, mostra que as esperas não foram acumuladas uma a uma.
 
-Os 200 pedidos disputaram as 100 poltronas do evento 1, dois por poltrona. Houve 100 recusas por poltrona
-ocupada. Dos outros 100 pedidos, 87 foram vendidos e 13 falharam no pagamento (a operadora falsa falha em
-média 10% das vezes, então o número varia a cada execução). Sobraram 13 poltronas livres, o que mostra que as
-poltronas dos pagamentos com falha foram devolvidas. O tempo total de 111 ms, com 80 ms de latência por
-cobrança, mostra que os pedidos não esperaram uns pelos outros.
+As vendas ficam na memória enquanto o servidor está funcionando. Antes de repetir o benchmark, encerre `npm start` com Ctrl+C e inicie o servidor novamente para restaurar a disponibilidade.
